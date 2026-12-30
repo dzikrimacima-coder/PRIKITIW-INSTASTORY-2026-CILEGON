@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#7b55a5">
+<title>Frame PRIKITIW 2026</title>
+<style>
+:root{color-scheme:light;--purple:#7950a5;--pink:#ed91d5}
+*{box-sizing:border-box}
+body{margin:0;background:#f5effa;color:#33243d;font-family:Arial,sans-serif}
+main{width:min(100%,760px);margin:auto;padding:24px 16px 40px}
+h1{margin:0 0 8px;text-align:center;color:#714795;font-size:clamp(25px,5vw,36px)}
+.intro{text-align:center;margin:0 0 22px;color:#6e6178}
+.panel{background:#fff;border:1px solid #e8dcef;border-radius:18px;padding:16px;box-shadow:0 8px 28px #54366b12}
+.controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:16px}
+button,.file-label{border:0;border-radius:12px;padding:12px 16px;background:var(--purple);color:white;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button.secondary,.file-label.secondary{background:#eee5f5;color:#563b70}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{display:none}
+.stage-wrap{width:min(100%,390px);margin:0 auto;background:#17121d;border-radius:12px;overflow:hidden}
+.stage{position:relative;width:100%;aspect-ratio:9/16;background:#151019;overflow:hidden}
+#photoPreview,#videoPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#frameOverlay{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#fff;line-height:1.5;background:linear-gradient(145deg,#342342,#17121d)}
+.placeholder strong{display:block;font-size:20px;color:#f5b0e2;margin-bottom:8px}
+.note{font-size:13px;color:#766b7e;line-height:1.5;text-align:center;margin:14px 0 0}
+.status{min-height:20px;text-align:center;font-size:13px;color:#684887;margin-top:12px}
+@media(max-width:480px){main{padding:16px 10px 28px}.panel{padding:12px}.controls>*{flex:1 1 140px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>PRIKITIW 2026 💜</h1>
+  <p class="intro">Pengajian Remaja Islam Keren Inspiratif dan Wow</p>
+  <section class="panel">
+    <div class="controls">
+      <label class="file-label" for="mediaInput">＋ Pilih Foto / Video</label>
+      <input id="mediaInput" type="file" accept="image/*,video/*">
+      <button id="savePhoto" disabled>Simpan Foto</button>
+      <button id="saveVideo" disabled>Rekam Video Ber-frame</button>
+      <button id="stopVideo" class="secondary" disabled>Stop Rekaman</button>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <div class="placeholder" id="placeholder"><div><strong>Frame PRIKITIW</strong>Pilih foto atau video dari perangkatmu untuk mulai.</div></div>
+        <img id="photoPreview" alt="Pratinjau foto">
+        <video id="videoPreview" playsinline controls></video>
+        <img id="frameOverlay" src="frame-prikitiw.webp" alt="Frame PRIKITIW">
+      </div>
+    </div>
+    <p class="note">Foto: tekan “Simpan Foto”. Video: tekan “Rekam Video Ber-frame”, lalu “Stop Rekaman” setelah selesai. Hasil video diunduh dalam format WebM.</p>
+    <div class="status" id="status" aria-live="polite"></div>
+  </section>
+</main>
+<script>
+const input=document.getElementById('mediaInput');
+const photo=document.getElementById('photoPreview');
+const video=document.getElementById('videoPreview');
+const frame=document.getElementById('frameOverlay');
+const placeholder=document.getElementById('placeholder');
+const savePhoto=document.getElementById('savePhoto');
+const saveVideo=document.getElementById('saveVideo');
+const stopVideo=document.getElementById('stopVideo');
+const statusEl=document.getElementById('status');
+let currentURL=null, recorder=null, chunks=[], raf=null, canvas=null;
+
+input.addEventListener('change',()=>{
+  const file=input.files && input.files[0];
+  if(!file)return;
+  if(currentURL)URL.revokeObjectURL(currentURL);
+  currentURL=URL.createObjectURL(file);
+  video.pause(); video.removeAttribute('src'); video.load();
+  photo.style.display='none'; video.style.display='none';
+  placeholder.style.display='none';
+  savePhoto.disabled=true; saveVideo.disabled=true; stopVideo.disabled=true;
+  if(file.type.startsWith('image/')){
+    photo.onload=()=>{photo.style.display='block';savePhoto.disabled=false;statusEl.textContent='Foto siap diberi frame.'};
+    photo.src=currentURL;
+  }else if(file.type.startsWith('video/')){
+    video.onloadedmetadata=()=>{video.style.display='block';saveVideo.disabled=false;statusEl.textContent='Video siap. Putar video sebelum mulai merekam.'};
+    video.src=currentURL;
+  }else{
+    placeholder.style.display='grid';statusEl.textContent='Format file belum didukung.';
+  }
+});
+
+function drawCover(ctx,source,w,h,sw,sh){
+  const scale=Math.max(w/sw,h/sh),dw=sw*scale,dh=sh*scale;
+  ctx.drawImage(source,(w-dw)/2,(h-dh)/2,dw,dh);
+}
+function drawComposite(ctx,source,w,h){
+  drawCover(ctx,source,w,h,source.videoWidth||source.naturalWidth,source.videoHeight||source.naturalHeight);
+  ctx.drawImage(frame,0,0,w,h);
+}
+savePhoto.addEventListener('click',()=>{
+  const c=document.createElement('canvas');c.width=1080;c.height=1920;
+  const ctx=c.getContext('2d');drawComposite(ctx,photo,1080,1920);
+  c.toBlob(blob=>{
+    if(!blob){statusEl.textContent='Gagal membuat foto.';return;}
+    const a=document.createElement('a');const u=URL.createObjectURL(blob);
+    a.href=u;a.download='PRIKITIW-2026-foto.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);
+  },'image/png');
+});
+saveVideo.addEventListener('click',async()=>{
+  if(video.paused){statusEl.textContent='Putar video terlebih dahulu, lalu tekan Rekam Video Ber-frame.';return;}
+  if(!frame.complete){statusEl.textContent='Frame belum selesai dimuat.';return;}
+  canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
+  const ctx=canvas.getContext('2d');
+  const stream=canvas.captureStream(30);
+  if(video.captureStream){
+    const sourceStream=video.captureStream();
+    sourceStream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  }
+  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')?'video/webm;codecs=vp9,opus':'video/webm';
+  try{recorder=new MediaRecorder(stream,{mimeType:mime});}catch(e){statusEl.textContent='Browser ini belum mendukung perekaman video. Coba Chrome terbaru.';return;}
+  chunks=[];
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  recorder.onstop=()=>{
+    cancelAnimationFrame(raf);
+    const blob=new Blob(chunks,{type:'video/webm'});
+    const u=URL.createObjectURL(blob);const a=document.createElement('a');
+    a.href=u;a.download='PRIKITIW-2026-video.webm';a.click();
+    setTimeout(()=>URL.revokeObjectURL(u),5000);
+    statusEl.textContent='Video ber-frame selesai diunduh.';
+    saveVideo.disabled=false;stopVideo.disabled=true;
+  };
+  recorder.start();saveVideo.disabled=true;stopVideo.disabled=false;
+  statusEl.textContent='Sedang merekam tampilan video dengan frame. Tekan Stop Rekaman setelah selesai.';
+  const paint=()=>{if(!recorder||recorder.state!=='recording')return;drawComposite(ctx,video,1080,1920);raf=requestAnimationFrame(paint)};
+  paint();
+});
+stopVideo.addEventListener('click',()=>{if(recorder&&recorder.state==='recording')recorder.stop()});
+</script>
+</body>
+</html>
